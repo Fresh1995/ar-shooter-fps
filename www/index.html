@@ -17,7 +17,7 @@
     #hitmarker::before, #hitmarker::after { content: ''; position: absolute; background: #ff2a55; border-radius: 2px; }
     #hitmarker::before { top: 16px; left: 0; width: 36px; height: 4px; }
     #hitmarker::after { top: 0; left: 16px; width: 4px; height: 36px; }
-    #weapon-rig { display: none; position: fixed; bottom: -15px; right: 12%; width: 360px; height: 230px; z-index: 9; pointer-events: none; transform-origin: bottom right; transition: transform 0.07s ease; filter: drop-shadow(-8px 8px 12px rgba(0,0,0,0.85)); }
+    #weapon-rig { display: none; position: fixed; bottom: -15px; right: 12%; width: 360px; height: 230px; z-index: 9; pointer-events: none; transform-origin: bottom right; transition: transform 0.07s ease; filter: drop-shadow(-8px 8px 12px rgba(0,0,0,0.85); }
     #weapon-rig.recoil { transform: translate(18px, 14px) rotate(6deg) scale(1.03); }
     #weapon-rig.reloading { transform: translate(0px, 95px) rotate(-18deg); transition: transform 0.35s ease; }
     #muzzle-flash { position: fixed; bottom: 130px; right: calc(12% + 260px); width: 100px; height: 100px; background: radial-gradient(circle, #fff 10%, #fbbf24 40%, rgba(239, 68, 68, 0.8) 65%, transparent 75%); border-radius: 50%; z-index: 8; pointer-events: none; opacity: 0; transform: scale(0.5); transition: 0.05s; }
@@ -39,7 +39,7 @@
     input { background: #1e293b; color: #fff; border: 1px solid #334155; width: 200px; text-align: center; }
     button.start { background: #10b981; color: #fff; font-weight: bold; cursor: pointer; }
     #scanner-ui { display: none; position: fixed; inset: 0; z-index: 35; pointer-events: none; flex-direction: column; justify-content: space-between; align-items: center; padding: 20px; }
-    #damage-flash { position: fixed; inset: 0; background: radial-gradient(circle, transparent 40%, rgba(220, 38, 38, 0.85)); z-index: 15; pointer-events: none; opacity: 0; transition: opacity 0.2s; }
+    #damage-flash { position: fixed; inset: 0; background: radial-gradient(circle, transparent 40%, rgba(220, 38, 38, 0.85); z-index: 15; pointer-events: none; opacity: 0; transition: opacity 0.2s; }
     #gameover-screen { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.85); z-index: 40; display: none; flex-direction: column; justify-content: center; align-items: center; gap: 15px; text-align: center; }
   </style>
 </head>
@@ -48,10 +48,13 @@
 
   <div id="lobby">
     <h1 style="color:#10b981; font-size:24px;">AR SHOOTER FPS</h1>
-    <p style="color:#94a3b8; font-size:13px;">Código de sala Wi-Fi:</p>
-    <input type="text" id="server-input" placeholder="IP del Servidor (ej: 192.168.40.56:3000)" value="192.168.40.56:3000" style="width:240px;margin-bottom:6px;"><br>
-    <input type="text" id="room-input" placeholder="Sala" value="1234" style="width:240px;">
-    <button class="start" onclick="abrirEscaner()">ACTIVAR CÁMARA Y ESCANEAR</button>
+    <p style="color:#94a3b8; font-size:13px;">Conexión directa por Bluetooth / Wi-Fi Direct (Sin internet)</p>
+    <input type="text" id="room-input" placeholder="Código de sala" value="1234" style="width:220px; text-align:center;">
+    <div style="display:flex; gap:12px; margin-top:4px;">
+      <button class="start" onclick="iniciarNearby('host')" style="background:#10b981;">CREAR SALA</button>
+      <button class="start" onclick="iniciarNearby('join')" style="background:#3b82f6;">UNIRSE A SALA</button>
+    </div>
+    <p id="nearby-log" style="color:#fbbf24; font-size:13px; margin-top:6px;">Activa Bluetooth y Ubicación en ambos teléfonos</p>
   </div>
 
   <div id="scanner-ui">
@@ -149,44 +152,61 @@
       document.getElementById('ammo-label').innerText = reloading ? 'RECARGANDO...' : `MUNICIÓN: ${ammo}/${maxAmmo}`;
     }
 
-    async function abrirEscaner() {
-      const sala = document.getElementById('room-input').value.trim();
-      if (!sala) return;
-      if (audioCtx.state === 'suspended') audioCtx.resume();
-      toggleCombatUI(false);
+    
+    function sendNet(obj) {
+      if (window.NearbyBridge) {
+        window.NearbyBridge.sendJson(JSON.stringify(obj);
+      }
+    }
 
+    window.onNearbyStatus = function(msg) {
+      document.getElementById("nearby-log").innerText = msg;
+    };
+
+    window.onNearbyConnected = async function() {
+      document.getElementById("status-text").innerText = "Jugadores: 2/2 (Nearby)";
       try {
         if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen();
-        if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape');
+        if (screen.orientation && screen.orientation.lock) await screen.orientation.lock("landscape");
       } catch (err) {}
 
       try {
         video.srcObject = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 60 }, focusMode: 'continuous' },
+          video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 60 }, focusMode: "continuous" },
           audio: false
         });
       } catch (e) {
-        return alert('Error de cámara: Activa el flag de Chrome para http://192.168.40.56:3000');
+        return alert("Permite el acceso a la cámara en los ajustes de la app.");
       }
 
-      document.getElementById('lobby').style.display = 'none';
-      document.getElementById('scanner-ui').style.display = 'flex';
-      document.getElementById('crosshair').style.borderColor = '#a855f7';
-      document.getElementById('crosshair').style.transform = 'translate(-50%, -50%) scale(1.3)';
+      document.getElementById("lobby").style.display = "none";
+      document.getElementById("scanner-ui").style.display = "flex";
+      document.getElementById("crosshair").style.borderColor = "#a855f7";
+      document.getElementById("crosshair").style.transform = "translate(-50%, -50%) scale(1.3)";
+    };
 
-      if (!ws) {
-        const serverHost = document.getElementById("server-input").value.trim();
-        const wsUrl = serverHost.startsWith("ws") ? serverHost : "ws://" + serverHost;
-        ws = new WebSocket(wsUrl);
-        ws.onopen = () => ws.send(JSON.stringify({ type: 'join', sala }));
-        ws.onmessage = (e) => {
-          const data = JSON.parse(e.data);
-          if (data.type === 'status') document.getElementById('status-text').innerText = `Jugadores: ${data.jugadores}/2`;
-          if (data.type === 'damaged' && gameStarted) recibirDano(data.damage);
-          if (data.type === 'victory' && gameStarted) { myKills++; actualizarMarcador(); mostrarFinRonda(true); }
-          if (data.type === 'restart') reiniciarEstadoLocal();
-        };
+    window.onNearbyDisconnected = function() {
+      alert("Se perdió la conexión Bluetooth/Nearby con el rival.");
+      location.reload();
+    };
+
+    window.onNearbyMessage = function(data) {
+      if (data.type === "damaged" && gameStarted) recibirDano(data.damage);
+      if (data.type === "victory" && gameStarted) { myKills++; actualizarMarcador(); mostrarFinRonda(true); }
+      if (data.type === "restart") reiniciarEstadoLocal();
+    };
+
+    function iniciarNearby(mode) {
+      const sala = document.getElementById("room-input").value.trim();
+      if (!sala) return;
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      toggleCombatUI(false);
+
+      if (!window.NearbyBridge) {
+        return alert("Esta función requiere abrir el juego desde el APK instalado.");
       }
+      if (mode === "host") window.NearbyBridge.hostGame(sala);
+      else window.NearbyBridge.joinGame(sala);
     }
 
     function guardarObjetivoYComenzar() {
@@ -252,7 +272,7 @@
       }
 
       if (matchPixels > 230) {
-        ws.send(JSON.stringify({ type: 'hit' })); setTimeout(() => playSound('hit'), 60);
+        sendNet({ type: 'hit' }); setTimeout(() => playSound('hit'), 60);
         const hm = document.getElementById('hitmarker'), ch = document.getElementById('crosshair');
         hm.style.opacity = 1; ch.style.borderColor = '#ff2a55'; ch.style.transform = 'translate(-50%, -50%) scale(1.25)';
         setTimeout(() => { hm.style.opacity = 0; ch.style.borderColor = 'rgba(0, 255, 136, 0.85)'; ch.style.transform = 'translate(-50%, -50%) scale(1)'; }, 200);
@@ -265,17 +285,17 @@
       playSound('damage'); if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
       const flash = document.getElementById('damage-flash'); flash.style.opacity = 1; setTimeout(() => flash.style.opacity = 0, 280);
       if (hp <= 25) document.getElementById('hp-fill').style.background = '#ef4444';
-      if (hp === 0) { enemyKills++; actualizarMarcador(); ws.send(JSON.stringify({ type: 'eliminated' })); mostrarFinRonda(false); }
+      if (hp === 0) { enemyKills++; actualizarMarcador(); sendNet({ type: 'eliminated' }); mostrarFinRonda(false); }
     }
 
     function actualizarMarcador() { document.getElementById('kills-text').innerText = `Bajas: ${myKills}`; document.getElementById('score-summary').innerText = `Tú: ${myKills}  |  Rival: ${enemyKills}`; }
     function mostrarFinRonda(ganaste) { const screen = document.getElementById('gameover-screen'), title = document.getElementById('result-title'); title.innerText = ganaste ? '¡VICTORIA!' : '¡ELIMINADO!'; title.style.color = ganaste ? '#10b981' : '#ef4444'; screen.style.display = 'flex'; }
-function pedirRevancha() { ws.send(JSON.stringify({ type: 'rematch' })); }
+function pedirRevancha() { sendNet({ type: 'rematch' }); }
 function reiniciarEstadoLocal() { hp = 100; ammo = maxAmmo; reloading = false; weaponRig.classList.remove('reloading'); document.getElementById('hp-fill').style.width = '100%'; document.getElementById('hp-fill').style.background = 'linear-gradient(90deg, #10b981, #34d399)'; document.getElementById('gameover-screen').style.display = 'none'; renderAmmo(); playSound('reload'); }
 
 
 
-    function pedirRevancha() { ws.send(JSON.stringify({ type: 'rematch' })); }
+    function pedirRevancha() { sendNet({ type: 'rematch' }); }
     function reiniciarEstadoLocal() { hp = 100; ammo = maxAmmo; reloading = false; weaponRig.classList.remove('reloading'); document.getElementById('hp-fill').style.width = '100%'; document.getElementById('hp-fill').style.background = 'linear-gradient(90deg, #10b981, #34d399)'; document.getElementById('gameover-screen').style.display = 'none'; renderAmmo(); playSound('reload'); }
   </script>
 </body>
