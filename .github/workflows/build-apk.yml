@@ -11,7 +11,7 @@ jobs:
           java-version: '21'
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
       - run: npm install
       - run: npx cap copy android
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
