@@ -163,7 +163,7 @@
         if (lockedHsl) { let diffH = Math.abs(h - lockedHsl[0]); if (diffH > 180) diffH = 360 - diffH; if (diffH <= 34 && Math.abs(s - lockedHsl[1]) <= 45 && Math.abs(l - lockedHsl[2]) <= 45) matchPixels++; }
       }
       if (matchPixels > 120) {
-        sendNet({ type: 'hit' }); document.getElementById('status-text').innerText = '¡IMPACTO ENVIADO!'; setTimeout(() => document.getElementById('status-text').innerText = 'Conectado (2/2)', 800); setTimeout(() => playSound('hit'), 60);
+        sendNet({ type: 'hit' }); document.getElementById('status-text').innerText = '¡IMPACTO ENVIADO!'; setTimeout(() => document.getElementById('status-text').innerText = 'Conectado (2/2)', 800); document.getElementById('status-text').innerText = '¡IMPACTO ENVIADO!'; setTimeout(() => document.getElementById('status-text').innerText = 'Conectado (2/2)', 800); setTimeout(() => playSound('hit'), 60);
         const hm = document.getElementById('hitmarker'), ch = document.getElementById('crosshair'); hm.style.opacity = 1; ch.style.borderColor = '#ff2a55';
         setTimeout(() => { hm.style.opacity = 0; ch.style.borderColor = 'rgba(0, 255, 136, 0.85)'; }, 200);
       }
