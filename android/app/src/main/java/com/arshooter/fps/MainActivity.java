@@ -98,7 +98,7 @@ public class MainActivity extends BridgeActivity {
                 Nearby.getConnectionsClient(MainActivity.this)
                     .startAdvertising("Sala-" + roomCode, SERVICE_ID, connectionLifecycleCallback, options)
                     .addOnSuccessListener(v -> sendToWeb("window.onNearbyStatus('Sala " + roomCode + " creada. Esperando rival...')"))
-                    .addOnFailureListener(e -> sendToWeb("window.onNearbyStatus('Activa Bluetooth y Ubicación para crear sala')"));
+                    .addOnFailureListener(e -> sendToWeb("window.onNearbyStatus('Error Crear: " + e.getMessage() + "')"));
             });
         }
 
@@ -121,7 +121,7 @@ public class MainActivity extends BridgeActivity {
                         public void onEndpointLost(@NonNull String endpointId) {}
                     }, options)
                     .addOnSuccessListener(v -> sendToWeb("window.onNearbyStatus('Buscando sala " + roomCode + " cercana...')"))
-                    .addOnFailureListener(e -> sendToWeb("window.onNearbyStatus('Activa Bluetooth y Ubicación para buscar')"));
+                    .addOnFailureListener(e -> sendToWeb("window.onNearbyStatus('Error Buscar: " + e.getMessage() + "')"));
             });
         }
 
