@@ -43,15 +43,16 @@
 </head>
 <body>
   <div id="lobby">
-    <h1 style="color:#10b981; font-size:24px;">AR SHOOTER FPS</h1>
-    <p style="color:#94a3b8; font-size:13px;">Conexión directa sin internet (Bluetooth + Wi-Fi Direct)</p>
-    <input type="text" id="room-input" placeholder="Código de sala" value="1234">
+    <h1 style="color:#10b981; font-size:24px;">AR SHOOTER FPS (LAN)</h1>
+    <p style="color:#94a3b8; font-size:13px;">Conéctense al mismo Wi-Fi o Punto de Acceso Móvil</p>
+    <input type="text" id="ip-input" placeholder="IP del Anfitrión (ej: 192.168.43.1)" style="width:250px; text-align:center;">
     <div style="display:flex; gap:12px;">
-      <button class="start" onclick="iniciarNearby('host')" style="background:#10b981;">CREAR SALA</button>
-      <button class="start" onclick="iniciarNearby('join')" style="background:#3b82f6;">UNIRSE A SALA</button>
+      <button class="start" onclick="iniciarLan('host')" style="background:#10b981;">CREAR SALA LAN</button>
+      <button class="start" onclick="iniciarLan('join')" style="background:#3b82f6;">UNIRSE A SALA</button>
     </div>
-    <p id="nearby-log" style="color:#fbbf24; font-size:13px;">Enciende Bluetooth y Ubicación en ambos celulares</p>
+    <p id="lan-log" style="color:#fbbf24; font-size:13px; margin-top:4px;">Listo para jugar sin internet ni Termux</p>
   </div>
+
   <div id="scanner-ui">
     <div style="background:rgba(10,15,22,0.85); padding:8px 16px; border-radius:12px; border:1px solid #a855f7; text-align:center;">
       <div style="color:#d8b4fe; font-weight:bold; font-size:13px;">ESCANEA EL OBJETIVO DE TU RIVAL</div>
@@ -93,53 +94,66 @@
     const video = document.getElementById('cam'), canvas = document.getElementById('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true }), weaponRig = document.getElementById('weapon-rig');
     const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
 
-    function sendNet(obj) { if (window.NearbyBridge) window.NearbyBridge.sendJson(JSON.stringify(obj)); }
-    function playSound(type) {
-      if (audioCtx.state === 'suspended') audioCtx.resume();
-      const osc = audioCtx.createOscillator(), gain = audioCtx.createGain(); osc.connect(gain); gain.connect(audioCtx.destination); const now = audioCtx.currentTime;
-      if (type === 'shoot') { osc.type = 'sawtooth'; osc.frequency.setValueAtTime(520, now); osc.frequency.exponentialRampToValueAtTime(75, now + 0.14); gain.gain.setValueAtTime(0.35, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.14); osc.start(now); osc.stop(now + 0.14); }
-      else if (type === 'hit') { osc.type = 'sine'; osc.frequency.setValueAtTime(1250, now); osc.frequency.setValueAtTime(1700, now + 0.05); gain.gain.setValueAtTime(0.35, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.12); osc.start(now); osc.stop(now + 0.12); }
-      else if (type === 'empty') { osc.type = 'square'; osc.frequency.setValueAtTime(150, now); gain.gain.setValueAtTime(0.2, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.06); osc.start(now); osc.stop(now + 0.06); }
-      else if (type === 'reload') { osc.type = 'triangle'; osc.frequency.setValueAtTime(300, now); osc.frequency.linearRampToValueAtTime(620, now + 0.25); gain.gain.setValueAtTime(0.25, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25); osc.start(now); osc.stop(now + 0.25); }
-      else if (type === 'damage') { osc.type = 'sawtooth'; osc.frequency.setValueAtTime(110, now); osc.frequency.linearRampToValueAtTime(55, now + 0.3); gain.gain.setValueAtTime(0.45, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3); osc.start(now); osc.stop(now + 0.3); }
+    
+    function sendNet(obj) {
+      if (window.LanBridge) window.LanBridge.sendJson(JSON.stringify(obj));
     }
-    function rgbToHsl(r, g, b) {
-      r /= 255; g /= 255; b /= 255; const max = Math.max(r, g, b), min = Math.min(r, g, b); let h = 0, s = 0, l = (max + min) / 2;
-      if (max !== min) { const d = max - min; s = l > 0.5 ? d / (2 - max - min) : d / (max + min); if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60; else if (max === g) h = ((b - r) / d + 2) * 60; else h = ((r - g) / d + 4) * 60; }
-      return [h, s * 100, l * 100];
-    }
-    function toggleCombatUI(show) {
-      const display = show ? 'block' : 'none';
-      document.getElementById('weapon-rig').style.display = display; document.getElementById('hud').style.display = show ? 'flex' : 'none';
-      document.getElementById('ammo-box').style.display = display; document.getElementById('btn-reload').style.display = display;
-      document.getElementById('btn-shoot').style.display = display; document.getElementById('btn-lock').style.display = display;
-    }
-    function renderAmmo() {
-      const container = document.getElementById('ammo-dots'); container.innerHTML = '';
-      for (let i = 0; i < maxAmmo; i++) { const div = document.createElement('div'); div.className = 'bullet' + (i >= ammo ? ' empty' : ''); container.appendChild(div); }
-      document.getElementById('ammo-label').innerText = reloading ? 'RECARGANDO...' : `MUNICIÓN: ${ammo}/${maxAmmo}`;
-    }
-    window.onNearbyStatus = function(msg) { document.getElementById('nearby-log').innerText = msg; };
-    window.onNearbyConnected = async function() {
-      document.getElementById('lobby').style.display = 'none'; document.getElementById('scanner-ui').style.display = 'flex';
-      document.getElementById('crosshair').style.borderColor = '#a855f7'; document.getElementById('crosshair').style.transform = 'translate(-50%, -50%) scale(1.3)';
+
+    window.addEventListener("DOMContentLoaded", () => {
+      if (window.LanBridge) {
+        document.getElementById("ip-input").value = window.LanBridge.getMyIp();
+      }
+    });
+
+    window.onLanStatus = function(msg) {
+      document.getElementById("lan-log").innerText = msg;
+    };
+
+    window.onLanConnected = async function() {
+      document.getElementById("lobby").style.display = "none";
+      document.getElementById("scanner-ui").style.display = "flex";
+      document.getElementById("crosshair").style.borderColor = "#a855f7";
+      document.getElementById("crosshair").style.transform = "translate(-50%, -50%) scale(1.3)";
+
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
-        video.srcObject = stream; await video.play();
-      } catch (e) { alert('Error cámara: ' + e.message); }
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false
+        });
+        video.srcObject = stream;
+        await video.play();
+      } catch (e) {
+        alert("Error cámara: " + e.message);
+      }
     };
-    window.onNearbyDisconnected = function() { alert('Se perdió la conexión con el rival.'); location.reload(); };
-    window.onNearbyMessage = function(data) {
-      if (data.type === 'damaged') recibirDano(data.damage);
-      if (data.type === 'victory') { myKills++; actualizarMarcador(); mostrarFinRonda(true); }
-      if (data.type === 'restart') reiniciarEstadoLocal();
+
+    window.onLanDisconnected = function() {
+      alert("Se perdió la conexión LAN con el rival.");
+      location.reload();
     };
-    function iniciarNearby(mode) {
-      const sala = document.getElementById('room-input').value.trim(); if (!sala) return;
-      if (audioCtx.state === 'suspended') audioCtx.resume(); toggleCombatUI(false);
-      if (!window.NearbyBridge) return alert('Abre el juego desde el APK instalado.');
-      if (mode === 'host') window.NearbyBridge.hostGame(sala); else window.NearbyBridge.joinGame(sala);
+
+    window.onLanMessageB64 = function(b64) {
+      try {
+        const data = JSON.parse(atob(b64));
+        if (data.type === "damaged") recibirDano(data.damage);
+        if (data.type === "victory") { myKills++; actualizarMarcador(); mostrarFinRonda(true); }
+        if (data.type === "restart") reiniciarEstadoLocal();
+      } catch (e) {}
+    };
+
+    function iniciarLan(mode) {
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      toggleCombatUI(false);
+      if (!window.LanBridge) return alert("Abre el juego desde el APK instalado.");
+      if (mode === "host") {
+        window.LanBridge.hostGame();
+      } else {
+        const ip = document.getElementById("ip-input").value.trim();
+        if (!ip) return alert("Escribe la IP que aparece en la pantalla de tu rival.");
+        window.LanBridge.joinGame(ip);
+      }
     }
+
     function guardarObjetivoYComenzar() {
       if (!video.videoWidth) return alert('Espera a que cargue la cámara.');
       canvas.width = 480; canvas.height = 270; ctx.drawImage(video, 0, 0, canvas.width, canvas.height);

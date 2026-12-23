@@ -1,62 +1,48 @@
 package com.arshooter.fps;
 
 import android.Manifest;
-import android.annotation.SuppressLint;
-import android.bluetooth.BluetoothAdapter;
-import android.bluetooth.BluetoothDevice;
-import android.bluetooth.BluetoothServerSocket;
-import android.bluetooth.BluetoothSocket;
 import android.content.pm.PackageManager;
-import android.os.Build;
 import android.os.Bundle;
+import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.BridgeActivity;
-import java.io.InputStream;
-import java.io.OutputStream;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.io.PrintWriter;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.NetworkInterface;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Set;
-import java.util.UUID;
+import java.util.Collections;
 
 public class MainActivity extends BridgeActivity {
-    private static final UUID APP_UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
-    private BluetoothAdapter btAdapter;
-    private BluetoothServerSocket serverSocket;
-    private BluetoothSocket activeSocket;
-    private OutputStream outStream;
+    private static final int LAN_PORT = 8888;
+    private ServerSocket serverSocket;
+    private Socket activeSocket;
+    private PrintWriter outWriter;
     private volatile boolean isRunning = false;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        btAdapter = BluetoothAdapter.getDefaultAdapter();
-        requestAllPermissions();
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.CAMERA}, 100);
+        }
 
         this.bridge.getWebView().getSettings().setJavaScriptEnabled(true);
-        this.bridge.getWebView().addJavascriptInterface(new BluetoothJSInterface(), "NearbyBridge");
+        this.bridge.getWebView().addJavascriptInterface(new LanJSInterface(), "LanBridge");
         this.bridge.getWebView().setWebChromeClient(new WebChromeClient() {
             @Override
             public void onPermissionRequest(final PermissionRequest request) {
                 request.grant(request.getResources());
             }
         });
-    }
-
-    private void requestAllPermissions() {
-        List<String> perms = new ArrayList<>();
-        perms.add(Manifest.permission.CAMERA);
-        perms.add(Manifest.permission.ACCESS_FINE_LOCATION);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            perms.add(Manifest.permission.BLUETOOTH_SCAN);
-            perms.add(Manifest.permission.BLUETOOTH_ADVERTISE);
-            perms.add(Manifest.permission.BLUETOOTH_CONNECT);
-        }
-        ActivityCompat.requestPermissions(this, perms.toArray(new String[0]), 101);
     }
 
     private void sendToWeb(String jsCode) {
@@ -69,82 +55,75 @@ public class MainActivity extends BridgeActivity {
         try { if (activeSocket != null) activeSocket.close(); } catch (Exception ignored) {}
     }
 
-    private void startListening(BluetoothSocket socket) {
+    private String getLocalIpAddress() {
+        try {
+            for (NetworkInterface intf : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                for (InetAddress addr : Collections.list(intf.getInetAddresses())) {
+                    if (!addr.isLoopbackAddress() && addr instanceof Inet4Address) {
+                        String ip = addr.getHostAddress();
+                        if (ip != null && ip.startsWith("192.168.")) return ip;
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        return "192.168.43.1";
+    }
+
+    private void startListening(Socket socket) {
         activeSocket = socket;
         isRunning = true;
         new Thread(() -> {
             try {
-                outStream = socket.getOutputStream();
-                InputStream inStream = socket.getInputStream();
-                sendToWeb("window.onNearbyConnected()");
-                byte[] buffer = new byte[1024];
-                StringBuilder sb = new StringBuilder();
-                while (isRunning) {
-                    int bytes = inStream.read(buffer);
-                    if (bytes == -1) break;
-                    sb.append(new String(buffer, 0, bytes, StandardCharsets.UTF_8));
-                    int idx;
-                    while ((idx = sb.indexOf("\n")) != -1) {
-                        String line = sb.substring(0, idx).trim();
-                        sb.delete(0, idx + 1);
-                        if (!line.isEmpty()) {
-                            sendToWeb("window.onNearbyMessage(" + line + ")");
-                        }
+                outWriter = new PrintWriter(socket.getOutputStream(), true);
+                BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
+                sendToWeb("window.onLanConnected()");
+                String line;
+                while (isRunning && (line = reader.readLine()) != null) {
+                    if (!line.trim().isEmpty()) {
+                        String b64 = Base64.encodeToString(line.trim().getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
+                        sendToWeb("window.onLanMessageB64('" + b64 + "')");
                     }
                 }
             } catch (Exception e) {
-                if (isRunning) sendToWeb("window.onNearbyDisconnected()");
+                if (isRunning) sendToWeb("window.onLanDisconnected()");
             }
         }).start();
     }
 
-    public class BluetoothJSInterface {
-        @SuppressLint("MissingPermission")
+    public class LanJSInterface {
         @JavascriptInterface
-        public void hostGame(String roomCode) {
+        public String getMyIp() {
+            return getLocalIpAddress();
+        }
+
+        @JavascriptInterface
+        public void hostGame() {
             closeConnections();
-            if (btAdapter == null || !btAdapter.isEnabled()) {
-                sendToWeb("window.onNearbyStatus('Enciende el Bluetooth primero')");
-                return;
-            }
             new Thread(() -> {
                 try {
-                    serverSocket = btAdapter.listenUsingRfcommWithServiceRecord("ARShooterFPS", APP_UUID);
-                    sendToWeb("window.onNearbyStatus('Sala Bluetooth abierta. Esperando al rival...')");
-                    BluetoothSocket socket = serverSocket.accept();
+                    String myIp = getLocalIpAddress();
+                    serverSocket = new ServerSocket(LAN_PORT);
+                    sendToWeb("window.onLanStatus('Sala creada. Dile a tu rival tu IP: " + myIp + "')");
+                    Socket client = serverSocket.accept();
                     serverSocket.close();
-                    startListening(socket);
+                    startListening(client);
                 } catch (Exception e) {
-                    sendToWeb("window.onNearbyStatus('Error al crear: " + e.getMessage() + "')");
+                    sendToWeb("window.onLanStatus('Error al crear sala: " + e.getMessage() + "')");
                 }
             }).start();
         }
 
-        @SuppressLint("MissingPermission")
         @JavascriptInterface
-        public void joinGame(String roomCode) {
+        public void joinGame(String hostIp) {
             closeConnections();
-            if (btAdapter == null || !btAdapter.isEnabled()) {
-                sendToWeb("window.onNearbyStatus('Enciende el Bluetooth primero')");
-                return;
-            }
             new Thread(() -> {
-                Set<BluetoothDevice> pairedDevices = btAdapter.getBondedDevices();
-                if (pairedDevices == null || pairedDevices.isEmpty()) {
-                    sendToWeb("window.onNearbyStatus('Vincula primero el otro teléfono en Ajustes > Bluetooth')");
-                    return;
+                try {
+                    sendToWeb("window.onLanStatus('Conectando a " + hostIp + "...')");
+                    Socket socket = new Socket(hostIp.trim(), LAN_PORT);
+                    startListening(socket);
+                } catch (Exception e) {
+                    sendToWeb("window.onLanStatus('No se pudo conectar a " + hostIp + ". Revisa el Wi-Fi.')");
                 }
-                sendToWeb("window.onNearbyStatus('Buscando sala entre teléfonos vinculados...')");
-                for (BluetoothDevice device : pairedDevices) {
-                    try {
-                        btAdapter.cancelDiscovery();
-                        BluetoothSocket socket = device.createRfcommSocketToServiceRecord(APP_UUID);
-                        socket.connect();
-                        startListening(socket);
-                        return;
-                    } catch (Exception ignored) {}
-                }
-                sendToWeb("window.onNearbyStatus('No se encontró sala abierta. Asegúrate de que el rival tocó CREAR SALA')");
             }).start();
         }
 
@@ -152,9 +131,9 @@ public class MainActivity extends BridgeActivity {
         public void sendJson(String jsonStr) {
             new Thread(() -> {
                 try {
-                    if (outStream != null) {
-                        outStream.write((jsonStr + "\n").getBytes(StandardCharsets.UTF_8));
-                        outStream.flush();
+                    if (outWriter != null) {
+                        outWriter.println(jsonStr);
+                        outWriter.flush();
                     }
                 } catch (Exception ignored) {}
             }).start();
