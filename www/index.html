@@ -7,9 +7,8 @@
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: sans-serif; user-select: none; }
     body { background: #000; color: #fff; overflow: hidden; height: 100vh; width: 100vw; }
-    video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; }
-    #rotate-warning { display: none; position: fixed; inset: 0; background: #090d16; z-index: 100; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 20px; }
-    @media (orientation: portrait) { #rotate-warning { display: flex; } }
+    video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; background: #000; }
+    video::-webkit-media-controls { display: none !important; }
     #vignette { position: fixed; inset: 0; z-index: 5; pointer-events: none; box-shadow: inset 0 0 70px rgba(0, 255, 136, 0.2); }
     #crosshair { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 56px; height: 56px; border: 2px solid rgba(0, 255, 136, 0.85); border-radius: 50%; z-index: 10; pointer-events: none; transition: all 0.08s ease; }
     #crosshair::after { content: ''; position: absolute; top: 50%; left: 50%; width: 6px; height: 6px; background: #ff2a55; border-radius: 50%; transform: translate(-50%, -50%); box-shadow: 0 0 8px #ff2a55; }
@@ -17,7 +16,7 @@
     #hitmarker::before, #hitmarker::after { content: ''; position: absolute; background: #ff2a55; border-radius: 2px; }
     #hitmarker::before { top: 16px; left: 0; width: 36px; height: 4px; }
     #hitmarker::after { top: 0; left: 16px; width: 4px; height: 36px; }
-    #weapon-rig { display: none; position: fixed; bottom: -15px; right: 12%; width: 360px; height: 230px; z-index: 9; pointer-events: none; transform-origin: bottom right; transition: transform 0.07s ease; filter: drop-shadow(-8px 8px 12px rgba(0,0,0,0.85); }
+    #weapon-rig { display: none; position: fixed; bottom: -15px; right: 12%; width: 360px; height: 230px; z-index: 9; pointer-events: none; transform-origin: bottom right; transition: transform 0.07s ease; filter: drop-shadow(-8px 8px 12px rgba(0,0,0,0.85)); }
     #weapon-rig.recoil { transform: translate(18px, 14px) rotate(6deg) scale(1.03); }
     #weapon-rig.reloading { transform: translate(0px, 95px) rotate(-18deg); transition: transform 0.35s ease; }
     #muzzle-flash { position: fixed; bottom: 130px; right: calc(12% + 260px); width: 100px; height: 100px; background: radial-gradient(circle, #fff 10%, #fbbf24 40%, rgba(239, 68, 68, 0.8) 65%, transparent 75%); border-radius: 50%; z-index: 8; pointer-events: none; opacity: 0; transform: scale(0.5); transition: 0.05s; }
@@ -31,270 +30,153 @@
     .bullet { width: 7px; height: 18px; background: #fbbf24; border-radius: 2px; }
     .bullet.empty { background: #333; }
     #btn-shoot { display: none; position: fixed; bottom: 18px; right: 18px; z-index: 25; width: 86px; height: 86px; border-radius: 50%; border: 3px solid #fff; background: radial-gradient(circle, #ef4444, #b91c1c); color: #fff; font-weight: 900; font-size: 14px; }
-    #btn-shoot:active { transform: scale(0.9); }
     #btn-reload { display: none; position: fixed; bottom: 24px; right: 115px; z-index: 25; padding: 12px 15px; border-radius: 12px; border: 2px solid #fbbf24; background: rgba(15, 23, 42, 0.9); color: #fbbf24; font-weight: bold; font-size: 12px; }
     #btn-lock { display: none; position: fixed; bottom: 76px; right: 115px; z-index: 25; padding: 10px 14px; border-radius: 12px; border: 2px solid #a855f7; background: rgba(15, 23, 42, 0.9); color: #d8b4fe; font-weight: bold; font-size: 12px; }
-    #lobby { position: fixed; inset: 0; background: #0f172a; z-index: 50; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 14px; padding: 15px; text-align: center; }
-    input, button.start { padding: 13px 20px; font-size: 16px; border-radius: 10px; border: none; }
-    input { background: #1e293b; color: #fff; border: 1px solid #334155; width: 200px; text-align: center; }
+    #lobby { position: fixed; inset: 0; background: #0f172a; z-index: 50; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 12px; padding: 15px; text-align: center; }
+    input, button.start { padding: 12px 20px; font-size: 16px; border-radius: 10px; border: none; }
+    input { background: #1e293b; color: #fff; border: 1px solid #334155; width: 220px; text-align: center; }
     button.start { background: #10b981; color: #fff; font-weight: bold; cursor: pointer; }
-    #scanner-ui { display: none; position: fixed; inset: 0; z-index: 35; pointer-events: none; flex-direction: column; justify-content: space-between; align-items: center; padding: 20px; }
-    #damage-flash { position: fixed; inset: 0; background: radial-gradient(circle, transparent 40%, rgba(220, 38, 38, 0.85); z-index: 15; pointer-events: none; opacity: 0; transition: opacity 0.2s; }
+    #scanner-ui { display: none; position: fixed; inset: 0; z-index: 35; pointer-events: none; flex-direction: column; justify-content: space-between; align-items: center; padding: 16px; }
+    #damage-flash { position: fixed; inset: 0; background: radial-gradient(circle, transparent 40%, rgba(220, 38, 38, 0.85)); z-index: 15; pointer-events: none; opacity: 0; transition: opacity 0.2s; }
     #gameover-screen { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.85); z-index: 40; display: none; flex-direction: column; justify-content: center; align-items: center; gap: 15px; text-align: center; }
   </style>
 </head>
 <body>
-  <div id="rotate-warning"><h2 style="color:#10b981;">GIRA TU TELÉFONO</h2><p style="color:#94a3b8;margin-top:8px;">Coloca el celular en horizontal para jugar.</p></div>
-
   <div id="lobby">
     <h1 style="color:#10b981; font-size:24px;">AR SHOOTER FPS</h1>
-    <p style="color:#94a3b8; font-size:13px;">Conexión directa por Bluetooth / Wi-Fi Direct (Sin internet)</p>
-    <input type="text" id="room-input" placeholder="Código de sala" value="1234" style="width:220px; text-align:center;">
-    <div style="display:flex; gap:12px; margin-top:4px;">
+    <p style="color:#94a3b8; font-size:13px;">Conexión directa sin internet (Bluetooth + Wi-Fi Direct)</p>
+    <input type="text" id="room-input" placeholder="Código de sala" value="1234">
+    <div style="display:flex; gap:12px;">
       <button class="start" onclick="iniciarNearby('host')" style="background:#10b981;">CREAR SALA</button>
       <button class="start" onclick="iniciarNearby('join')" style="background:#3b82f6;">UNIRSE A SALA</button>
     </div>
-    <p id="nearby-log" style="color:#fbbf24; font-size:13px; margin-top:6px;">Activa Bluetooth y Ubicación en ambos teléfonos</p>
+    <p id="nearby-log" style="color:#fbbf24; font-size:13px;">Enciende Bluetooth y Ubicación en ambos celulares</p>
   </div>
-
   <div id="scanner-ui">
-    <div style="background:rgba(10,15,22,0.85); padding:10px 18px; border-radius:12px; border:1px solid #a855f7; text-align:center;">
-      <div style="color:#d8b4fe; font-weight:bold; font-size:14px;">ESCANEA EL OBJETIVO DE TU RIVAL</div>
-      <div style="color:#cbd5e1; font-size:12px;">Apunta el círculo central a su camiseta y presiona escanear</div>
+    <div style="background:rgba(10,15,22,0.85); padding:8px 16px; border-radius:12px; border:1px solid #a855f7; text-align:center;">
+      <div style="color:#d8b4fe; font-weight:bold; font-size:13px;">ESCANEA EL OBJETIVO DE TU RIVAL</div>
+      <div style="color:#cbd5e1; font-size:11px;">Apunta el círculo central a su camiseta y presiona escanear</div>
     </div>
-    <button onclick="guardarObjetivoYComenzar()" style="pointer-events:auto; padding:14px 26px; border-radius:14px; border:2px solid #fff; background:#9333ea; color:#fff; font-weight:900; font-size:16px;">ESCANEAR OBJETIVO</button>
+    <button onclick="guardarObjetivoYComenzar()" style="pointer-events:auto; padding:14px 26px; border-radius:14px; border:2px solid #fff; background:#9333ea; color:#fff; font-weight:900; font-size:15px;">ESCANEAR OBJETIVO</button>
   </div>
-
   <div id="gameover-screen">
     <div id="result-title" style="font-size:32px; font-weight:900;">¡ELIMINADO!</div>
     <p id="score-summary" style="color:#cbd5e1; font-size:16px;">Marcador: 0 - 0</p>
     <button class="start" onclick="pedirRevancha()">JUGAR REVANCHA</button>
   </div>
-
-  <video id="cam" autoplay playsinline muted></video>
+  <video id="cam" autoplay playsinline muted poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></video>
   <canvas id="canvas" style="display:none;"></canvas>
   <div id="vignette"></div><div id="crosshair"></div><div id="hitmarker"></div><div id="muzzle-flash"></div><div id="damage-flash"></div>
-
   <div id="weapon-rig">
     <svg viewBox="0 0 420 260" width="100%" height="100%">
       <rect x="30" y="95" width="90" height="14" rx="3" fill="#1e293b" stroke="#000" stroke-width="2"/>
       <rect x="15" y="93" width="22" height="18" rx="2" fill="#0f172a" stroke="#475569" stroke-width="1.5"/>
       <polygon points="115,88 235,88 245,125 115,120" fill="#1e293b" stroke="#0f172a" stroke-width="2"/>
-      <line x1="125" y1="98" x2="225" y2="98" stroke="#475569" stroke-width="3" stroke-dasharray="10,6"/>
       <rect x="215" y="64" width="48" height="24" rx="4" fill="#1e293b" stroke="#64748b" stroke-width="2"/>
-      <rect x="223" y="68" width="32" height="14" rx="2" fill="rgba(16, 185, 129, 0.3)"/>
       <circle cx="239" cy="75" r="2.5" fill="#10b981"/>
       <polygon points="235,85 340,92 365,145 235,135" fill="#475569" stroke="#0f172a" stroke-width="2"/>
-      <polygon points="220,125 320,132 310,165 215,155" fill="#1e293b" stroke="#0f172a" stroke-width="2"/>
       <polygon points="222,152 258,155 242,225 204,218" fill="#0f172a" stroke="#334155" stroke-width="2"/>
       <polygon points="295,155 330,158 355,245 312,245" fill="#090d16" stroke="#1e293b" stroke-width="2"/>
       <polygon points="340,100 420,115 420,210 355,155" fill="#1e293b" stroke="#0f172a" stroke-width="2"/>
-      <ellipse cx="185" cy="128" rx="26" ry="16" fill="#0f172a" stroke="#000" stroke-width="2"/>
-      <ellipse cx="315" cy="185" rx="22" ry="28" transform="rotate(-15 315 185)" fill="#0f172a" stroke="#000" stroke-width="2"/>
     </svg>
   </div>
-
   <div id="hud">
     <div class="hud-card"><div style="font-size:11px; color:#94a3b8;">SALUD</div><div id="hp-bar"><div id="hp-fill"></div></div></div>
-    <div class="hud-card" style="text-align:right;"><div id="status-text" style="font-size:13px; font-weight:bold;">Jugadores: 1/2</div><div id="kills-text" style="font-size:12px; color:#fbbf24;">Bajas: 0</div></div>
+    <div class="hud-card" style="text-align:right;"><div id="status-text" style="font-size:13px; font-weight:bold;">Conectado (2/2)</div><div id="kills-text" style="font-size:12px; color:#fbbf24;">Bajas: 0</div></div>
   </div>
-
   <div id="ammo-box" class="hud-card"><div id="ammo-label" style="font-size:11px; color:#94a3b8;">MUNICIÓN: 8/8</div><div id="ammo-dots"></div></div>
   <button id="btn-lock" onclick="volverAEscanear()">RE-ESCANEAR</button>
   <button id="btn-reload" onclick="recargar()">RECARGAR</button>
   <button id="btn-shoot" onclick="disparar()">FUEGO</button>
   <script>
-    let ws = null, hp = 100, maxAmmo = 8, ammo = 8, reloading = false, myKills = 0, enemyKills = 0;
-    let lockedHsl = null, gameStarted = false;
-    const video = document.getElementById('cam'), canvas = document.getElementById('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true });
-    const weaponRig = document.getElementById('weapon-rig');
+    let hp = 100, maxAmmo = 8, ammo = 8, reloading = false, myKills = 0, enemyKills = 0, lockedHsl = null, gameStarted = false;
+    const video = document.getElementById('cam'), canvas = document.getElementById('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true }), weaponRig = document.getElementById('weapon-rig');
     const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
 
+    function sendNet(obj) { if (window.NearbyBridge) window.NearbyBridge.sendJson(JSON.stringify(obj)); }
     function playSound(type) {
       if (audioCtx.state === 'suspended') audioCtx.resume();
-      const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
-      osc.connect(gain); gain.connect(audioCtx.destination);
-      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator(), gain = audioCtx.createGain(); osc.connect(gain); gain.connect(audioCtx.destination); const now = audioCtx.currentTime;
       if (type === 'shoot') { osc.type = 'sawtooth'; osc.frequency.setValueAtTime(520, now); osc.frequency.exponentialRampToValueAtTime(75, now + 0.14); gain.gain.setValueAtTime(0.35, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.14); osc.start(now); osc.stop(now + 0.14); }
       else if (type === 'hit') { osc.type = 'sine'; osc.frequency.setValueAtTime(1250, now); osc.frequency.setValueAtTime(1700, now + 0.05); gain.gain.setValueAtTime(0.35, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.12); osc.start(now); osc.stop(now + 0.12); }
       else if (type === 'empty') { osc.type = 'square'; osc.frequency.setValueAtTime(150, now); gain.gain.setValueAtTime(0.2, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.06); osc.start(now); osc.stop(now + 0.06); }
       else if (type === 'reload') { osc.type = 'triangle'; osc.frequency.setValueAtTime(300, now); osc.frequency.linearRampToValueAtTime(620, now + 0.25); gain.gain.setValueAtTime(0.25, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25); osc.start(now); osc.stop(now + 0.25); }
       else if (type === 'damage') { osc.type = 'sawtooth'; osc.frequency.setValueAtTime(110, now); osc.frequency.linearRampToValueAtTime(55, now + 0.3); gain.gain.setValueAtTime(0.45, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3); osc.start(now); osc.stop(now + 0.3); }
     }
-
     function rgbToHsl(r, g, b) {
-      r /= 255; g /= 255; b /= 255;
-      const max = Math.max(r, g, b), min = Math.min(r, g, b);
-      let h = 0, s = 0, l = (max + min) / 2;
-      if (max !== min) {
-        const d = max - min;
-        s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-        if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
-        else if (max === g) h = ((b - r) / d + 2) * 60;
-        else h = ((r - g) / d + 4) * 60;
-      }
+      r /= 255; g /= 255; b /= 255; const max = Math.max(r, g, b), min = Math.min(r, g, b); let h = 0, s = 0, l = (max + min) / 2;
+      if (max !== min) { const d = max - min; s = l > 0.5 ? d / (2 - max - min) : d / (max + min); if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60; else if (max === g) h = ((b - r) / d + 2) * 60; else h = ((r - g) / d + 4) * 60; }
       return [h, s * 100, l * 100];
     }
-
     function toggleCombatUI(show) {
       const display = show ? 'block' : 'none';
-      document.getElementById('weapon-rig').style.display = display;
-      document.getElementById('hud').style.display = show ? 'flex' : 'none';
-      document.getElementById('ammo-box').style.display = display;
-      document.getElementById('btn-reload').style.display = display;
-      document.getElementById('btn-shoot').style.display = display;
-      document.getElementById('btn-lock').style.display = display;
+      document.getElementById('weapon-rig').style.display = display; document.getElementById('hud').style.display = show ? 'flex' : 'none';
+      document.getElementById('ammo-box').style.display = display; document.getElementById('btn-reload').style.display = display;
+      document.getElementById('btn-shoot').style.display = display; document.getElementById('btn-lock').style.display = display;
     }
-
     function renderAmmo() {
       const container = document.getElementById('ammo-dots'); container.innerHTML = '';
       for (let i = 0; i < maxAmmo; i++) { const div = document.createElement('div'); div.className = 'bullet' + (i >= ammo ? ' empty' : ''); container.appendChild(div); }
       document.getElementById('ammo-label').innerText = reloading ? 'RECARGANDO...' : `MUNICIÓN: ${ammo}/${maxAmmo}`;
     }
-
-    
-    function sendNet(obj) {
-      if (window.NearbyBridge) {
-        window.NearbyBridge.sendJson(JSON.stringify(obj);
-      }
-    }
-
-    window.onNearbyStatus = function(msg) {
-      document.getElementById("nearby-log").innerText = msg;
-    };
-
+    window.onNearbyStatus = function(msg) { document.getElementById('nearby-log').innerText = msg; };
     window.onNearbyConnected = async function() {
-      document.getElementById("status-text").innerText = "Jugadores: 2/2 (Nearby)";
+      document.getElementById('lobby').style.display = 'none'; document.getElementById('scanner-ui').style.display = 'flex';
+      document.getElementById('crosshair').style.borderColor = '#a855f7'; document.getElementById('crosshair').style.transform = 'translate(-50%, -50%) scale(1.3)';
       try {
-        if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen();
-        if (screen.orientation && screen.orientation.lock) await screen.orientation.lock("landscape");
-      } catch (err) {}
-
-      try {
-        video.srcObject = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 60 }, focusMode: "continuous" },
-          audio: false
-        });
-      } catch (e) {
-        return alert("Permite el acceso a la cámara en los ajustes de la app.");
-      }
-
-      document.getElementById("lobby").style.display = "none";
-      document.getElementById("scanner-ui").style.display = "flex";
-      document.getElementById("crosshair").style.borderColor = "#a855f7";
-      document.getElementById("crosshair").style.transform = "translate(-50%, -50%) scale(1.3)";
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+        video.srcObject = stream; await video.play();
+      } catch (e) { alert('Error cámara: ' + e.message); }
     };
-
-    window.onNearbyDisconnected = function() {
-      alert("Se perdió la conexión Bluetooth/Nearby con el rival.");
-      location.reload();
-    };
-
+    window.onNearbyDisconnected = function() { alert('Se perdió la conexión con el rival.'); location.reload(); };
     window.onNearbyMessage = function(data) {
-      if (data.type === "damaged" && gameStarted) recibirDano(data.damage);
-      if (data.type === "victory" && gameStarted) { myKills++; actualizarMarcador(); mostrarFinRonda(true); }
-      if (data.type === "restart") reiniciarEstadoLocal();
+      if (data.type === 'damaged' && gameStarted) recibirDano(data.damage);
+      if (data.type === 'victory' && gameStarted) { myKills++; actualizarMarcador(); mostrarFinRonda(true); }
+      if (data.type === 'restart') reiniciarEstadoLocal();
     };
-
     function iniciarNearby(mode) {
-      const sala = document.getElementById("room-input").value.trim();
-      if (!sala) return;
-      if (audioCtx.state === "suspended") audioCtx.resume();
-      toggleCombatUI(false);
-
-      if (!window.NearbyBridge) {
-        return alert("Esta función requiere abrir el juego desde el APK instalado.");
-      }
-      if (mode === "host") window.NearbyBridge.hostGame(sala);
-      else window.NearbyBridge.joinGame(sala);
+      const sala = document.getElementById('room-input').value.trim(); if (!sala) return;
+      if (audioCtx.state === 'suspended') audioCtx.resume(); toggleCombatUI(false);
+      if (!window.NearbyBridge) return alert('Abre el juego desde el APK instalado.');
+      if (mode === 'host') window.NearbyBridge.hostGame(sala); else window.NearbyBridge.joinGame(sala);
     }
-
     function guardarObjetivoYComenzar() {
-      if (!video.videoWidth) return;
-      canvas.width = 480; canvas.height = 270;
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      const imgData = ctx.getImageData(230, 125, 20, 20).data;
-      let sumH = 0, sumS = 0, sumL = 0, count = 0;
-      for (let i = 0; i < imgData.length; i += 4) {
-        const [h, s, l] = rgbToHsl(imgData[i], imgData[i+1], imgData[i+2]);
-        sumH += h; sumS += s; sumL += l; count++;
-      }
-      lockedHsl = [sumH / count, sumS / count, sumL / count];
-      gameStarted = true;
-      renderAmmo();
-      playSound('reload');
-
-      document.getElementById('scanner-ui').style.display = 'none';
-      document.getElementById('crosshair').style.borderColor = 'rgba(0, 255, 136, 0.85)';
-      document.getElementById('crosshair').style.transform = 'translate(-50%, -50%) scale(1)';
-
-      const btn = document.getElementById('btn-lock');
-      btn.style.background = `hsl(${Math.round(lockedHsl[0])}, ${Math.round(lockedHsl[1])}%, ${Math.round(lockedHsl[2])}%)`;
-      btn.style.color = '#fff';
-      toggleCombatUI(true);
+      if (!video.videoWidth) return alert('Espera a que cargue la cámara.');
+      canvas.width = 480; canvas.height = 270; ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const imgData = ctx.getImageData(230, 125, 20, 20).data; let sumH = 0, sumS = 0, sumL = 0, count = 0;
+      for (let i = 0; i < imgData.length; i += 4) { const [h, s, l] = rgbToHsl(imgData[i], imgData[i+1], imgData[i+2]); sumH += h; sumS += s; sumL += l; count++; }
+      lockedHsl = [sumH / count, sumS / count, sumL / count]; gameStarted = true; renderAmmo(); playSound('reload');
+      document.getElementById('scanner-ui').style.display = 'none'; document.getElementById('crosshair').style.borderColor = 'rgba(0, 255, 136, 0.85)'; document.getElementById('crosshair').style.transform = 'translate(-50%, -50%) scale(1)';
+      const btn = document.getElementById('btn-lock'); btn.style.background = `hsl(${Math.round(lockedHsl[0])}, ${Math.round(lockedHsl[1])}%, ${Math.round(lockedHsl[2])}%)`; toggleCombatUI(true);
     }
-
-    function volverAEscanear() {
-      gameStarted = false;
-      toggleCombatUI(false);
-      document.getElementById('scanner-ui').style.display = 'flex';
-      document.getElementById('crosshair').style.borderColor = '#a855f7';
-      document.getElementById('crosshair').style.transform = 'translate(-50%, -50%) scale(1.3)';
-    }
-
-    function recargar() {
-      if (reloading || ammo === maxAmmo || hp <= 0) return;
-      reloading = true; renderAmmo(); playSound('reload'); weaponRig.classList.add('reloading');
-      setTimeout(() => { ammo = maxAmmo; reloading = false; weaponRig.classList.remove('reloading'); playSound('reload'); renderAmmo(); }, 1100);
-    }
-
+    function volverAEscanear() { gameStarted = false; toggleCombatUI(false); document.getElementById('scanner-ui').style.display = 'flex'; document.getElementById('crosshair').style.borderColor = '#a855f7'; }
+    function recargar() { if (reloading || ammo === maxAmmo || hp <= 0) return; reloading = true; renderAmmo(); playSound('reload'); weaponRig.classList.add('reloading'); setTimeout(() => { ammo = maxAmmo; reloading = false; weaponRig.classList.remove('reloading'); playSound('reload'); renderAmmo(); }, 1100); }
     function disparar() {
       if (!gameStarted || hp <= 0 || reloading || !video.videoWidth) return;
       if (ammo <= 0) { playSound('empty'); recargar(); return; }
-      ammo--; renderAmmo(); playSound('shoot');
-      if (navigator.vibrate) navigator.vibrate(45);
-      weaponRig.classList.add('recoil');
-      const flash = document.getElementById('muzzle-flash'); flash.classList.add('active');
-      setTimeout(() => { weaponRig.classList.remove('recoil'); flash.classList.remove('active'); }, 75);
-
-      canvas.width = 480; canvas.height = 270;
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      const imgData = ctx.getImageData(215, 110, 50, 50).data;
-      let matchPixels = 0;
-
+      ammo--; renderAmmo(); playSound('shoot'); if (navigator.vibrate) navigator.vibrate(45);
+      weaponRig.classList.add('recoil'); const flash = document.getElementById('muzzle-flash'); flash.classList.add('active'); setTimeout(() => { weaponRig.classList.remove('recoil'); flash.classList.remove('active'); }, 75);
+      canvas.width = 480; canvas.height = 270; ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const imgData = ctx.getImageData(215, 110, 50, 50).data; let matchPixels = 0;
       for (let i = 0; i < imgData.length; i += 4) {
         const [h, s, l] = rgbToHsl(imgData[i], imgData[i + 1], imgData[i + 2]);
-        if (lockedHsl) {
-          let diffH = Math.abs(h - lockedHsl[0]);
-          if (diffH > 180) diffH = 360 - diffH;
-          if (diffH <= 24 && Math.abs(s - lockedHsl[1]) <= 35 && Math.abs(l - lockedHsl[2]) <= 35) matchPixels++;
-        }
+        if (lockedHsl) { let diffH = Math.abs(h - lockedHsl[0]); if (diffH > 180) diffH = 360 - diffH; if (diffH <= 24 && Math.abs(s - lockedHsl[1]) <= 35 && Math.abs(l - lockedHsl[2]) <= 35) matchPixels++; }
       }
-
       if (matchPixels > 230) {
         sendNet({ type: 'hit' }); setTimeout(() => playSound('hit'), 60);
-        const hm = document.getElementById('hitmarker'), ch = document.getElementById('crosshair');
-        hm.style.opacity = 1; ch.style.borderColor = '#ff2a55'; ch.style.transform = 'translate(-50%, -50%) scale(1.25)';
-        setTimeout(() => { hm.style.opacity = 0; ch.style.borderColor = 'rgba(0, 255, 136, 0.85)'; ch.style.transform = 'translate(-50%, -50%) scale(1)'; }, 200);
+        const hm = document.getElementById('hitmarker'), ch = document.getElementById('crosshair'); hm.style.opacity = 1; ch.style.borderColor = '#ff2a55';
+        setTimeout(() => { hm.style.opacity = 0; ch.style.borderColor = 'rgba(0, 255, 136, 0.85)'; }, 200);
       }
     }
-
     function recibirDano(cantidad) {
-      if (hp <= 0) return;
-      hp = Math.max(0, hp - cantidad); document.getElementById('hp-fill').style.width = hp + '%';
+      if (hp <= 0) return; hp = Math.max(0, hp - cantidad); document.getElementById('hp-fill').style.width = hp + '%';
       playSound('damage'); if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
       const flash = document.getElementById('damage-flash'); flash.style.opacity = 1; setTimeout(() => flash.style.opacity = 0, 280);
       if (hp <= 25) document.getElementById('hp-fill').style.background = '#ef4444';
       if (hp === 0) { enemyKills++; actualizarMarcador(); sendNet({ type: 'eliminated' }); mostrarFinRonda(false); }
     }
-
     function actualizarMarcador() { document.getElementById('kills-text').innerText = `Bajas: ${myKills}`; document.getElementById('score-summary').innerText = `Tú: ${myKills}  |  Rival: ${enemyKills}`; }
     function mostrarFinRonda(ganaste) { const screen = document.getElementById('gameover-screen'), title = document.getElementById('result-title'); title.innerText = ganaste ? '¡VICTORIA!' : '¡ELIMINADO!'; title.style.color = ganaste ? '#10b981' : '#ef4444'; screen.style.display = 'flex'; }
-function pedirRevancha() { sendNet({ type: 'rematch' }); }
-function reiniciarEstadoLocal() { hp = 100; ammo = maxAmmo; reloading = false; weaponRig.classList.remove('reloading'); document.getElementById('hp-fill').style.width = '100%'; document.getElementById('hp-fill').style.background = 'linear-gradient(90deg, #10b981, #34d399)'; document.getElementById('gameover-screen').style.display = 'none'; renderAmmo(); playSound('reload'); }
-
-
-
     function pedirRevancha() { sendNet({ type: 'rematch' }); }
     function reiniciarEstadoLocal() { hp = 100; ammo = maxAmmo; reloading = false; weaponRig.classList.remove('reloading'); document.getElementById('hp-fill').style.width = '100%'; document.getElementById('hp-fill').style.background = 'linear-gradient(90deg, #10b981, #34d399)'; document.getElementById('gameover-screen').style.display = 'none'; renderAmmo(); playSound('reload'); }
   </script>
