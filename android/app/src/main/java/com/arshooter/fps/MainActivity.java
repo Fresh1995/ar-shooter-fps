@@ -94,7 +94,7 @@ public class MainActivity extends BridgeActivity {
         public void hostGame(String roomCode) {
             runOnUiThread(() -> {
                 Nearby.getConnectionsClient(MainActivity.this).stopAllEndpoints();
-                AdvertisingOptions options = new AdvertisingOptions.Builder().setStrategy(Strategy.P2P_STAR).build();
+                AdvertisingOptions options = new AdvertisingOptions.Builder().setStrategy(Strategy.P2P_POINT_TO_POINT).build();
                 Nearby.getConnectionsClient(MainActivity.this)
                     .startAdvertising("Sala-" + roomCode, SERVICE_ID, connectionLifecycleCallback, options)
                     .addOnSuccessListener(v -> sendToWeb("window.onNearbyStatus('Sala " + roomCode + " creada. Esperando rival...')"))
@@ -106,7 +106,7 @@ public class MainActivity extends BridgeActivity {
         public void joinGame(String roomCode) {
             runOnUiThread(() -> {
                 Nearby.getConnectionsClient(MainActivity.this).stopAllEndpoints();
-                DiscoveryOptions options = new DiscoveryOptions.Builder().setStrategy(Strategy.P2P_STAR).build();
+                DiscoveryOptions options = new DiscoveryOptions.Builder().setStrategy(Strategy.P2P_POINT_TO_POINT).build();
                 Nearby.getConnectionsClient(MainActivity.this)
                     .startDiscovery(SERVICE_ID, new EndpointDiscoveryCallback() {
                         @Override
