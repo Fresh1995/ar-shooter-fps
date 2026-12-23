@@ -130,8 +130,8 @@
     };
     window.onNearbyDisconnected = function() { alert('Se perdió la conexión con el rival.'); location.reload(); };
     window.onNearbyMessage = function(data) {
-      if (data.type === 'damaged' && gameStarted) recibirDano(data.damage);
-      if (data.type === 'victory' && gameStarted) { myKills++; actualizarMarcador(); mostrarFinRonda(true); }
+      if (data.type === 'damaged') recibirDano(data.damage);
+      if (data.type === 'victory') { myKills++; actualizarMarcador(); mostrarFinRonda(true); }
       if (data.type === 'restart') reiniciarEstadoLocal();
     };
     function iniciarNearby(mode) {
@@ -160,10 +160,10 @@
       const imgData = ctx.getImageData(215, 110, 50, 50).data; let matchPixels = 0;
       for (let i = 0; i < imgData.length; i += 4) {
         const [h, s, l] = rgbToHsl(imgData[i], imgData[i + 1], imgData[i + 2]);
-        if (lockedHsl) { let diffH = Math.abs(h - lockedHsl[0]); if (diffH > 180) diffH = 360 - diffH; if (diffH <= 24 && Math.abs(s - lockedHsl[1]) <= 35 && Math.abs(l - lockedHsl[2]) <= 35) matchPixels++; }
+        if (lockedHsl) { let diffH = Math.abs(h - lockedHsl[0]); if (diffH > 180) diffH = 360 - diffH; if (diffH <= 34 && Math.abs(s - lockedHsl[1]) <= 45 && Math.abs(l - lockedHsl[2]) <= 45) matchPixels++; }
       }
-      if (matchPixels > 230) {
-        sendNet({ type: 'hit' }); setTimeout(() => playSound('hit'), 60);
+      if (matchPixels > 120) {
+        sendNet({ type: 'hit' }); document.getElementById('status-text').innerText = '¡IMPACTO ENVIADO!'; setTimeout(() => document.getElementById('status-text').innerText = 'Conectado (2/2)', 800); setTimeout(() => playSound('hit'), 60);
         const hm = document.getElementById('hitmarker'), ch = document.getElementById('crosshair'); hm.style.opacity = 1; ch.style.borderColor = '#ff2a55';
         setTimeout(() => { hm.style.opacity = 0; ch.style.borderColor = 'rgba(0, 255, 136, 0.85)'; }, 200);
       }
