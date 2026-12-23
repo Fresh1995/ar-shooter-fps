@@ -1,31 +1,44 @@
 package com.arshooter.fps;
 
 import android.Manifest;
+import android.annotation.SuppressLint;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothServerSocket;
+import android.bluetooth.BluetoothSocket;
+import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
-import androidx.annotation.NonNull;
 import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
 import com.getcapacitor.BridgeActivity;
-import com.google.android.gms.nearby.Nearby;
-import com.google.android.gms.nearby.connection.*;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 
 public class MainActivity extends BridgeActivity {
-    private static final String SERVICE_ID = "com.arshooter.fps.nearby";
-    private String opponentEndpointId = null;
+    private static final UUID APP_UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
+    private BluetoothAdapter btAdapter;
+    private BluetoothServerSocket serverSocket;
+    private BluetoothSocket activeSocket;
+    private OutputStream outStream;
+    private volatile boolean isRunning = false;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        btAdapter = BluetoothAdapter.getDefaultAdapter();
         requestAllPermissions();
 
         this.bridge.getWebView().getSettings().setJavaScriptEnabled(true);
-        this.bridge.getWebView().addJavascriptInterface(new NearbyJSInterface(), "NearbyBridge");
+        this.bridge.getWebView().addJavascriptInterface(new BluetoothJSInterface(), "NearbyBridge");
         this.bridge.getWebView().setWebChromeClient(new WebChromeClient() {
             @Override
             public void onPermissionRequest(final PermissionRequest request) {
@@ -43,9 +56,6 @@ public class MainActivity extends BridgeActivity {
             perms.add(Manifest.permission.BLUETOOTH_ADVERTISE);
             perms.add(Manifest.permission.BLUETOOTH_CONNECT);
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            perms.add(Manifest.permission.NEARBY_WIFI_DEVICES);
-        }
         ActivityCompat.requestPermissions(this, perms.toArray(new String[0]), 101);
     }
 
@@ -53,84 +63,101 @@ public class MainActivity extends BridgeActivity {
         runOnUiThread(() -> this.bridge.getWebView().evaluateJavascript(jsCode, null));
     }
 
-    private final PayloadCallback payloadCallback = new PayloadCallback() {
-        @Override
-        public void onPayloadReceived(@NonNull String endpointId, @NonNull Payload payload) {
-            if (payload.getType() == Payload.Type.BYTES && payload.asBytes() != null) {
-                String msg = new String(payload.asBytes(), StandardCharsets.UTF_8);
-                sendToWeb("window.onNearbyMessage(" + msg + ")");
-            }
-        }
-        @Override
-        public void onPayloadTransferUpdate(@NonNull String endpointId, @NonNull PayloadTransferUpdate update) {}
-    };
+    private void closeConnections() {
+        isRunning = false;
+        try { if (serverSocket != null) serverSocket.close(); } catch (Exception ignored) {}
+        try { if (activeSocket != null) activeSocket.close(); } catch (Exception ignored) {}
+    }
 
-    private final ConnectionLifecycleCallback connectionLifecycleCallback = new ConnectionLifecycleCallback() {
-        @Override
-        public void onConnectionInitiated(@NonNull String endpointId, @NonNull ConnectionInfo info) {
-            Nearby.getConnectionsClient(MainActivity.this).acceptConnection(endpointId, payloadCallback);
-            sendToWeb("window.onNearbyStatus('Conectando con rival...')");
-        }
-        @Override
-        public void onConnectionResult(@NonNull String endpointId, @NonNull ConnectionResolution result) {
-            if (result.getStatus().isSuccess()) {
-                opponentEndpointId = endpointId;
-                Nearby.getConnectionsClient(MainActivity.this).stopAdvertising();
-                Nearby.getConnectionsClient(MainActivity.this).stopDiscovery();
+    private void startListening(BluetoothSocket socket) {
+        activeSocket = socket;
+        isRunning = true;
+        new Thread(() -> {
+            try {
+                outStream = socket.getOutputStream();
+                InputStream inStream = socket.getInputStream();
                 sendToWeb("window.onNearbyConnected()");
-            } else {
-                sendToWeb("window.onNearbyStatus('Error al conectar. Reintenta.')");
+                byte[] buffer = new byte[1024];
+                StringBuilder sb = new StringBuilder();
+                while (isRunning) {
+                    int bytes = inStream.read(buffer);
+                    if (bytes == -1) break;
+                    sb.append(new String(buffer, 0, bytes, StandardCharsets.UTF_8));
+                    int idx;
+                    while ((idx = sb.indexOf("\n")) != -1) {
+                        String line = sb.substring(0, idx).trim();
+                        sb.delete(0, idx + 1);
+                        if (!line.isEmpty()) {
+                            sendToWeb("window.onNearbyMessage(" + line + ")");
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                if (isRunning) sendToWeb("window.onNearbyDisconnected()");
             }
-        }
-        @Override
-        public void onDisconnected(@NonNull String endpointId) {
-            opponentEndpointId = null;
-            sendToWeb("window.onNearbyDisconnected()");
-        }
-    };
+        }).start();
+    }
 
-    public class NearbyJSInterface {
+    public class BluetoothJSInterface {
+        @SuppressLint("MissingPermission")
         @JavascriptInterface
         public void hostGame(String roomCode) {
-            runOnUiThread(() -> {
-                Nearby.getConnectionsClient(MainActivity.this).stopAllEndpoints();
-                AdvertisingOptions options = new AdvertisingOptions.Builder().setStrategy(Strategy.P2P_POINT_TO_POINT).build();
-                Nearby.getConnectionsClient(MainActivity.this)
-                    .startAdvertising("Sala-" + roomCode, SERVICE_ID, connectionLifecycleCallback, options)
-                    .addOnSuccessListener(v -> sendToWeb("window.onNearbyStatus('Sala " + roomCode + " creada. Esperando rival...')"))
-                    .addOnFailureListener(e -> sendToWeb("window.onNearbyStatus('Error Crear: " + e.getMessage() + "')"));
-            });
+            closeConnections();
+            if (btAdapter == null || !btAdapter.isEnabled()) {
+                sendToWeb("window.onNearbyStatus('Enciende el Bluetooth primero')");
+                return;
+            }
+            new Thread(() -> {
+                try {
+                    serverSocket = btAdapter.listenUsingRfcommWithServiceRecord("ARShooterFPS", APP_UUID);
+                    sendToWeb("window.onNearbyStatus('Sala Bluetooth abierta. Esperando al rival...')");
+                    BluetoothSocket socket = serverSocket.accept();
+                    serverSocket.close();
+                    startListening(socket);
+                } catch (Exception e) {
+                    sendToWeb("window.onNearbyStatus('Error al crear: " + e.getMessage() + "')");
+                }
+            }).start();
         }
 
+        @SuppressLint("MissingPermission")
         @JavascriptInterface
         public void joinGame(String roomCode) {
-            runOnUiThread(() -> {
-                Nearby.getConnectionsClient(MainActivity.this).stopAllEndpoints();
-                DiscoveryOptions options = new DiscoveryOptions.Builder().setStrategy(Strategy.P2P_POINT_TO_POINT).build();
-                Nearby.getConnectionsClient(MainActivity.this)
-                    .startDiscovery(SERVICE_ID, new EndpointDiscoveryCallback() {
-                        @Override
-                        public void onEndpointFound(@NonNull String endpointId, @NonNull DiscoveredEndpointInfo info) {
-                            if (info.getEndpointName().equals("Sala-" + roomCode)) {
-                                sendToWeb("window.onNearbyStatus('Sala encontrada, uniendo...')");
-                                Nearby.getConnectionsClient(MainActivity.this)
-                                    .requestConnection("Jugador2", endpointId, connectionLifecycleCallback);
-                            }
-                        }
-                        @Override
-                        public void onEndpointLost(@NonNull String endpointId) {}
-                    }, options)
-                    .addOnSuccessListener(v -> sendToWeb("window.onNearbyStatus('Buscando sala " + roomCode + " cercana...')"))
-                    .addOnFailureListener(e -> sendToWeb("window.onNearbyStatus('Error Buscar: " + e.getMessage() + "')"));
-            });
+            closeConnections();
+            if (btAdapter == null || !btAdapter.isEnabled()) {
+                sendToWeb("window.onNearbyStatus('Enciende el Bluetooth primero')");
+                return;
+            }
+            new Thread(() -> {
+                Set<BluetoothDevice> pairedDevices = btAdapter.getBondedDevices();
+                if (pairedDevices == null || pairedDevices.isEmpty()) {
+                    sendToWeb("window.onNearbyStatus('Vincula primero el otro teléfono en Ajustes > Bluetooth')");
+                    return;
+                }
+                sendToWeb("window.onNearbyStatus('Buscando sala entre teléfonos vinculados...')");
+                for (BluetoothDevice device : pairedDevices) {
+                    try {
+                        btAdapter.cancelDiscovery();
+                        BluetoothSocket socket = device.createRfcommSocketToServiceRecord(APP_UUID);
+                        socket.connect();
+                        startListening(socket);
+                        return;
+                    } catch (Exception ignored) {}
+                }
+                sendToWeb("window.onNearbyStatus('No se encontró sala abierta. Asegúrate de que el rival tocó CREAR SALA')");
+            }).start();
         }
 
         @JavascriptInterface
         public void sendJson(String jsonStr) {
-            if (opponentEndpointId != null) {
-                Payload payload = Payload.fromBytes(jsonStr.getBytes(StandardCharsets.UTF_8));
-                Nearby.getConnectionsClient(MainActivity.this).sendPayload(opponentEndpointId, payload);
-            }
+            new Thread(() -> {
+                try {
+                    if (outStream != null) {
+                        outStream.write((jsonStr + "\n").getBytes(StandardCharsets.UTF_8));
+                        outStream.flush();
+                    }
+                } catch (Exception ignored) {}
+            }).start();
         }
     }
 }
