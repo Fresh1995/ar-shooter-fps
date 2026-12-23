@@ -56,8 +56,8 @@ public class MainActivity extends BridgeActivity {
     private final PayloadCallback payloadCallback = new PayloadCallback() {
         @Override
         public void onPayloadReceived(@NonNull String endpointId, @NonNull Payload payload) {
-            if (payload.getType() == Payload.Type.BYTES && payload.getBytes() != null) {
-                String msg = new String(payload.getBytes(), StandardCharsets.UTF_8);
+            if (payload.getType() == Payload.Type.BYTES && payload.asBytes() != null) {
+                String msg = new String(payload.asBytes(), StandardCharsets.UTF_8);
                 sendToWeb("window.onNearbyMessage(" + msg + ")");
             }
         }
