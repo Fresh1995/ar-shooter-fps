@@ -182,3 +182,96 @@
   </script>
 </body>
 </html>
+  <script>
+    let ws = null, hp = 100, maxAmmo = 8, ammo = 8, reloading = false, myKills = 0, enemyKills = 0, lockedHsl = null, gameStarted = false;
+    const video = document.getElementById('cam'), canvas = document.getElementById('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true }), weaponRig = document.getElementById('weapon-rig');
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const CLOUD_URL = 'wss://' + 'https://onrender.com';
+
+    function sendNet(obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
+    function playSound(type) {
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const osc = audioCtx.createOscillator(), gain = audioCtx.createGain(); osc.connect(gain); gain.connect(audioCtx.destination); const now = audioCtx.currentTime;
+      if (type === 'shoot') { osc.type = 'sawtooth'; osc.frequency.setValueAtTime(520, now); osc.frequency.exponentialRampToValueAtTime(75, now + 0.14); gain.gain.setValueAtTime(0.35, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.14); osc.start(now); osc.stop(now + 0.14); }
+      else if (type === 'hit') { osc.type = 'sine'; osc.frequency.setValueAtTime(1250, now); osc.frequency.setValueAtTime(1700, now + 0.05); gain.gain.setValueAtTime(0.35, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.12); osc.start(now); osc.stop(now + 0.12); }
+      else if (type === 'empty') { osc.type = 'square'; osc.frequency.setValueAtTime(150, now); gain.gain.setValueAtTime(0.2, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.06); osc.start(now); osc.stop(now + 0.06); }
+      else if (type === 'reload') { osc.type = 'triangle'; osc.frequency.setValueAtTime(300, now); osc.frequency.linearRampToValueAtTime(620, now + 0.25); gain.gain.setValueAtTime(0.25, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25); osc.start(now); osc.stop(now + 0.25); }
+      else if (type === 'damage') { osc.type = 'sawtooth'; osc.frequency.setValueAtTime(110, now); osc.frequency.linearRampToValueAtTime(55, now + 0.3); gain.gain.setValueAtTime(0.45, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3); osc.start(now); osc.stop(now + 0.3); }
+    }
+    function rgbToHsl(r, g, b) {
+      r /= 255; g /= 255; b /= 255; const max = Math.max(r, g, b), min = Math.min(r, g, b); let h = 0, s = 0, l = (max + min) / 2;
+      if (max !== min) { const d = max - min; s = l > 0.5 ? d / (2 - max - min) : d / (max + min); if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60; else if (max === g) h = ((b - r) / d + 2) * 60; else h = ((r - g) / d + 4) * 60; }
+      return [h, s * 100, l * 100];
+    }
+    function toggleCombatUI(show) {
+      const d = show ? 'block' : 'none';
+      document.getElementById('weapon-rig').style.display = d; document.getElementById('hud').style.display = show ? 'flex' : 'none';
+      document.getElementById('ammo-box').style.display = d; document.getElementById('btn-reload').style.display = d;
+      document.getElementById('btn-shoot').style.display = d; document.getElementById('btn-lock').style.display = d;
+    }
+    function renderAmmo() {
+      const c = document.getElementById('ammo-dots'); c.innerHTML = '';
+      for (let i = 0; i < maxAmmo; i++) { const div = document.createElement('div'); div.className = 'bullet' + (i >= ammo ? ' empty' : ''); c.appendChild(div); }
+      document.getElementById('ammo-label').innerText = reloading ? 'RECARGANDO...' : `MUNICIÓN: ${ammo}/${maxAmmo}`;
+    }
+    async function conectarSala() {
+      const sala = document.getElementById('room-input').value.trim(); if (!sala) return;
+      if (audioCtx.state === 'suspended') audioCtx.resume(); toggleCombatUI(false);
+      document.getElementById('net-log').innerText = 'Conectando con el servidor (puede tardar ~40s si estaba dormido)...';
+      ws = new WebSocket(CLOUD_URL);
+      ws.onopen = async () => {
+        sendNet({ type: 'join', sala });
+        document.getElementById('lobby').style.display = 'none';
+        document.getElementById('scanner-ui').style.display = 'flex';
+        document.getElementById('crosshair').style.borderColor = '#a855f7';
+        try { const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false }); video.srcObject = stream; await video.play(); }
+        catch (e) { alert('Error cámara: ' + e.message); }
+      };
+      ws.onmessage = (e) => {
+        const data = JSON.parse(e.data);
+        if (data.type === 'status') document.getElementById('status-text').innerText = `Jugadores: ${data.jugadores}/2`;
+        if (data.type === 'hit') recibirDano(data.damage || 25);
+        if (data.type === 'eliminated') { myKills++; actualizarMarcador(); mostrarFinRonda(true); }
+        if (data.type === 'restart') reiniciarEstadoLocal();
+      };
+      ws.onerror = () => { document.getElementById('net-log').innerText = 'Error de red. Revisa tu internet y reintenta.'; };
+    }
+    function guardarObjetivoYComenzar() {
+      if (!video.videoWidth) return alert('Espera a que cargue la cámara.');
+      canvas.width = 480; canvas.height = 270; ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const imgData = ctx.getImageData(230, 125, 20, 20).data; let sumH = 0, sumS = 0, sumL = 0, count = 0;
+      for (let i = 0; i < imgData.length; i += 4) { const [h, s, l] = rgbToHsl(imgData[i], imgData[i+1], imgData[i+2]); sumH += h; sumS += s; sumL += l; count++; }
+      lockedHsl = [sumH / count, sumS / count, sumL / count]; gameStarted = true; renderAmmo(); playSound('reload');
+      document.getElementById('scanner-ui').style.display = 'none'; document.getElementById('crosshair').style.borderColor = 'rgba(0, 255, 136, 0.85)';
+      document.getElementById('btn-lock').style.background = `hsl(${Math.round(lockedHsl[0])}, ${Math.round(lockedHsl[1])}%, ${Math.round(lockedHsl[2])}%)`; toggleCombatUI(true);
+    }
+    function volverAEscanear() { gameStarted = false; toggleCombatUI(false); document.getElementById('scanner-ui').style.display = 'flex'; document.getElementById('crosshair').style.borderColor = '#a855f7'; }
+    function recargar() { if (reloading || ammo === maxAmmo || hp <= 0) return; reloading = true; renderAmmo(); playSound('reload'); weaponRig.classList.add('reloading'); setTimeout(() => { ammo = maxAmmo; reloading = false; weaponRig.classList.remove('reloading'); playSound('reload'); renderAmmo(); }, 1100); }
+    function disparar() {
+      if (!gameStarted || hp <= 0 || reloading || !video.videoWidth) return;
+      if (ammo <= 0) { playSound('empty'); recargar(); return; }
+      ammo--; renderAmmo(); playSound('shoot'); if (navigator.vibrate) navigator.vibrate(45);
+      weaponRig.classList.add('recoil'); const flash = document.getElementById('muzzle-flash'); flash.classList.add('active'); setTimeout(() => { weaponRig.classList.remove('recoil'); flash.classList.remove('active'); }, 75);
+      canvas.width = 480; canvas.height = 270; ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const imgData = ctx.getImageData(215, 110, 50, 50).data; let matchPixels = 0;
+      for (let i = 0; i < imgData.length; i += 4) { const [h, s, l] = rgbToHsl(imgData[i], imgData[i+1], imgData[i+2]); if (lockedHsl) { let diffH = Math.abs(h - lockedHsl[0]); if (diffH > 180) diffH = 360 - diffH; if (diffH <= 34 && Math.abs(s - lockedHsl[1]) <= 45 && Math.abs(l - lockedHsl[2]) <= 45) matchPixels++; } }
+      if (matchPixels > 120) {
+        sendNet({ type: 'hit', damage: 25 }); setTimeout(() => playSound('hit'), 60);
+        const hm = document.getElementById('hitmarker'), ch = document.getElementById('crosshair'); hm.style.opacity = 1; ch.style.borderColor = '#ff2a55';
+        setTimeout(() => { hm.style.opacity = 0; ch.style.borderColor = 'rgba(0, 255, 136, 0.85)'; }, 200);
+      }
+    }
+    function recibirDano(c) {
+      if (hp <= 0) return; hp = Math.max(0, hp - c); document.getElementById('hp-fill').style.width = hp + '%';
+      playSound('damage'); if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
+      const flash = document.getElementById('damage-flash'); flash.style.opacity = 1; setTimeout(() => flash.style.opacity = 0, 280);
+      if (hp <= 25) document.getElementById('hp-fill').style.background = '#ef4444';
+      if (hp === 0) { enemyKills++; actualizarMarcador(); sendNet({ type: 'eliminated' }); mostrarFinRonda(false); }
+    }
+    function actualizarMarcador() { document.getElementById('kills-text').innerText = `Bajas: ${myKills}`; document.getElementById('score-summary').innerText = `Tú: ${myKills}  |  Rival: ${enemyKills}`; }
+    function mostrarFinRonda(g) { const s = document.getElementById('gameover-screen'), t = document.getElementById('result-title'); t.innerText = g ? '¡VICTORIA!' : '¡ELIMINADO!'; t.style.color = g ? '#10b981' : '#ef4444'; s.style.display = 'flex'; }
+    function pedirRevancha() { sendNet({ type: 'restart' }); reiniciarEstadoLocal(); }
+    function reiniciarEstadoLocal() { hp = 100; ammo = maxAmmo; reloading = false; weaponRig.classList.remove('reloading'); document.getElementById('hp-fill').style.width = '100%'; document.getElementById('hp-fill').style.background = '#10b981'; document.getElementById('gameover-screen').style.display = 'none'; renderAmmo(); playSound('reload'); }
+  </script>
+</body>
+</html>
