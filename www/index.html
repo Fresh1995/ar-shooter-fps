@@ -82,7 +82,7 @@
     <div class="hud-card" style="text-align:right;"><div id="status-text" style="font-size:13px; font-weight:bold;">Jugadores: 1/2</div><div id="kills-text" style="font-size:12px; color:#fbbf24;">Bajas: 0</div></div>
   </div>
   <div id="ammo-box" class="hud-card"><div id="ammo-label" style="font-size:11px; color:#94a3b8;">MUNICIÓN: 8/8</div><div id="ammo-dots"></div></div>
-  <canvas id="shotgun-canvas" width="320" height="240" style="display:none; position:fixed; bottom:-10px; left:50%; transform:translateX(-50%); width:340px; height:255px; z-index:9; pointer-events:none;"></canvas>
+  <canvas id="shotgun-canvas" width="320" height="240" style="display:none; position:fixed; bottom:-48px; left:50%; transform:translateX(-48%); width:320px; height:240px; z-index:9; pointer-events:none;"></canvas>
   <button id="btn-weapon" onclick="cambiarArma()" style="display:none; position:fixed; bottom:128px; right:115px; z-index:25; padding:10px 14px; border-radius:12px; border:2px solid #38bdf8; background:#0f172a; color:#7dd3fc; font-weight:bold; font-size:12px;">ARMA: PISTOLA</button>
   <button id="btn-lock" onclick="volverAEscanear()">RE-ESCANEAR</button>
   <button id="btn-reload" onclick="recargar()">RECARGAR</button>
@@ -109,7 +109,7 @@
       if (!sgLoaded) return;
       const fw = sgImg.width / 4, fh = sgImg.height / 5;
       sgCtx.clearRect(0, 0, sgCanvas.width, sgCanvas.height);
-      sgCtx.drawImage(sgImg, (sgCols[idx]||0) * fw, (sgRows[idx]||0) * fh, fw, fh, 0, 0, sgCanvas.width, sgCanvas.height);
+      sgCtx.drawImage(sgImg, (sgCols[idx]||0) * fw + 6, (sgRows[idx]||0) * fh + 4, fw - 14, fh - 8, 0, 0, sgCanvas.width, sgCanvas.height);
       const imgData = sgCtx.getImageData(0, 0, sgCanvas.width, sgCanvas.height), d = imgData.data;
       for (let i = 0; i < d.length; i += 4) { if (d[i+2] > 105 && d[i+2] > d[i] * 1.15 && d[i+2] > d[i+1] * 1.15) d[i+3] = 0; }
       sgCtx.putImageData(imgData, 0, 0);
