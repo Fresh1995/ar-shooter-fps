@@ -207,6 +207,8 @@ cat << 'EOF' > ~/ar-shooter-apk/www/index.html
     <div class="hud-card" style="text-align:right;"><div id="status-text" style="font-size:13px; font-weight:bold;">Jugadores: 1/2</div><div id="kills-text" style="font-size:12px; color:#fbbf24;">Bajas: 0</div></div>
   </div>
   <div id="ammo-box" class="hud-card"><div id="ammo-label" style="font-size:11px; color:#94a3b8;">MUNICIÓN: 8/8</div><div id="ammo-dots"></div></div>
+  <canvas id="shotgun-canvas" width="320" height="240" style="display:none; position:fixed; bottom:-10px; left:50%; transform:translateX(-50%); width:340px; height:255px; z-index:9; pointer-events:none;"></canvas>
+  <button id="btn-weapon" onclick="cambiarArma()" style="display:none; position:fixed; bottom:128px; right:115px; z-index:25; padding:10px 14px; border-radius:12px; border:2px solid #38bdf8; background:#0f172a; color:#7dd3fc; font-weight:bold; font-size:12px;">ARMA: PISTOLA</button>
   <button id="btn-lock" onclick="volverAEscanear()">RE-ESCANEAR</button>
   <button id="btn-reload" onclick="recargar()">RECARGAR</button>
   <button id="btn-shoot" onclick="disparar()">FUEGO</button>
@@ -222,6 +224,38 @@ cat << 'EOF' > ~/ar-shooter-apk/www/index.html
       const swayY = Math.max(-12, Math.min(12, e.gamma * 0.25));
       weaponRig.style.transform = `translateX(calc(-32% + ${swayX}px)) translateY(${swayY}px)`;
     });
+
+    
+    let currentWeapon = "pistol";
+    const sgCanvas = document.getElementById("shotgun-canvas"), sgCtx = sgCanvas.getContext("2d"), sgImg = new Image();
+    let sgLoaded = false;
+    sgImg.onload = () => { sgLoaded = true; drawShotgunFrame(0); };
+    sgImg.src = "escopeta.png";
+    const sgCols = "0,1,2,3,0,1,2,3,0,1,2,3,0,1".split(",").map(Number);
+    const sgRows = "0,0,0,0,1,1,1,1,2,2,2,2,3,3".split(",").map(Number);
+
+    function drawShotgunFrame(idx) {
+      if (!sgLoaded) return;
+      const fw = sgImg.width / 4, fh = sgImg.height / 5;
+      sgCtx.clearRect(0, 0, sgCanvas.width, sgCanvas.height);
+      sgCtx.drawImage(sgImg, (sgCols[idx]||0) * fw, (sgRows[idx]||0) * fh, fw, fh, 0, 0, sgCanvas.width, sgCanvas.height);
+      const imgData = sgCtx.getImageData(0, 0, sgCanvas.width, sgCanvas.height), d = imgData.data;
+      for (let i = 0; i < d.length; i += 4) { if (d[i+2] > 105 && d[i+2] > d[i] * 1.15 && d[i+2] > d[i+1] * 1.15) d[i+3] = 0; }
+      sgCtx.putImageData(imgData, 0, 0);
+    }
+    function actualizarVistaArma() {
+      const btn = document.getElementById("btn-weapon");
+      weaponRig.style.display = currentWeapon === "pistol" ? "block" : "none";
+      sgCanvas.style.display = currentWeapon === "shotgun" ? "block" : "none";
+      btn.innerText = currentWeapon === "pistol" ? "ARMA: PISTOLA" : "ARMA: ESCOPETA";
+      if (currentWeapon === "shotgun") drawShotgunFrame(0);
+    }
+    function cambiarArma() {
+      if (reloading) return;
+      currentWeapon = currentWeapon === "pistol" ? "shotgun" : "pistol";
+      maxAmmo = currentWeapon === "pistol" ? 8 : 2; ammo = maxAmmo;
+      renderAmmo(); playSound("reload"); actualizarVistaArma();
+    }
 
     function sendNet(obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
     function playSound(type) {
@@ -242,7 +276,7 @@ cat << 'EOF' > ~/ar-shooter-apk/www/index.html
       const d = show ? 'block' : 'none';
       document.getElementById('weapon-rig').style.display = d; document.getElementById('hud').style.display = show ? 'flex' : 'none';
       document.getElementById('ammo-box').style.display = d; document.getElementById('btn-reload').style.display = d;
-      document.getElementById('btn-shoot').style.display = d; document.getElementById('btn-lock').style.display = d;
+      document.getElementById('btn-shoot').style.display = d; document.getElementById('btn-lock').style.display = d; document.getElementById('btn-weapon').style.display = d; if(show) actualizarVistaArma();
     }
     function renderAmmo() {
       const c = document.getElementById('ammo-dots'); c.innerHTML = '';
@@ -281,17 +315,28 @@ cat << 'EOF' > ~/ar-shooter-apk/www/index.html
       document.getElementById('btn-lock').style.background = `hsl(${Math.round(lockedHsl[0])}, ${Math.round(lockedHsl[1])}%, ${Math.round(lockedHsl[2])}%)`; toggleCombatUI(true);
     }
     function volverAEscanear() { gameStarted = false; toggleCombatUI(false); document.getElementById('scanner-ui').style.display = 'flex'; document.getElementById('crosshair').style.borderColor = '#a855f7'; }
-    function recargar() { if (reloading || ammo === maxAmmo || hp <= 0) return; reloading = true; renderAmmo(); playSound('reload'); weaponRig.classList.add('reloading'); setTimeout(() => { ammo = maxAmmo; reloading = false; weaponRig.classList.remove('reloading'); playSound('reload'); renderAmmo(); }, 1100); }
+    function recargar() {
+      if (reloading || ammo === maxAmmo || hp <= 0) return;
+      reloading = true; renderAmmo(); playSound("reload");
+      if (currentWeapon === "pistol") {
+        weaponRig.classList.add("reloading");
+        setTimeout(() => { ammo = maxAmmo; reloading = false; weaponRig.classList.remove("reloading"); playSound("reload"); renderAmmo(); }, 1100);
+      } else {
+        const frames = "5,6,7,8,9,10,11,12,13,0".split(",").map(Number);
+        frames.forEach((f, i) => setTimeout(() => { drawShotgunFrame(f); if (i === 4) playSound("reload"); }, i * 130));
+        setTimeout(() => { ammo = maxAmmo; reloading = false; renderAmmo(); }, frames.length * 130);
+      }
+    }
     function disparar() {
       if (!gameStarted || hp <= 0 || reloading || !video.videoWidth) return;
       if (ammo <= 0) { playSound('empty'); recargar(); return; }
       ammo--; renderAmmo(); playSound('shoot'); if (navigator.vibrate) navigator.vibrate(45);
-      weaponRig.classList.add('recoil'); const flash = document.getElementById('muzzle-flash'); flash.classList.add('active'); setTimeout(() => { weaponRig.classList.remove('recoil'); flash.classList.remove('active'); }, 75);
+      if (currentWeapon === "pistol") { weaponRig.classList.add("recoil"); const flash = document.getElementById("muzzle-flash"); flash.classList.add("active"); setTimeout(() => { weaponRig.classList.remove("recoil"); flash.classList.remove("active"); }, 75); } else { "1,2,3,4,0".split(",").map(Number).forEach((f, i) => setTimeout(() => drawShotgunFrame(f), i * 60)); }
       canvas.width = 480; canvas.height = 270; ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
       const imgData = ctx.getImageData(215, 94, 50, 50).data; let matchPixels = 0;
       for (let i = 0; i < imgData.length; i += 4) { const [h, s, l] = rgbToHsl(imgData[i], imgData[i+1], imgData[i+2]); if (lockedHsl) { let diffH = Math.abs(h - lockedHsl[0]); if (diffH > 180) diffH = 360 - diffH; if (diffH <= 34 && Math.abs(s - lockedHsl[1]) <= 45 && Math.abs(l - lockedHsl[2]) <= 45) matchPixels++; } }
       if (matchPixels > 120) {
-        sendNet({ type: 'hit', damage: 25 }); setTimeout(() => playSound('hit'), 60);
+        sendNet({ type: 'hit', damage: currentWeapon === 'shotgun' ? 50 : 25 }); setTimeout(() => playSound('hit'), 60);
         const hm = document.getElementById('hitmarker'), ch = document.getElementById('crosshair'); hm.style.opacity = 1; ch.style.borderColor = '#ff2a55';
         setTimeout(() => { hm.style.opacity = 0; ch.style.borderColor = 'rgba(0, 255, 136, 0.85)'; }, 200);
       }
