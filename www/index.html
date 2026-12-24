@@ -186,7 +186,7 @@
     let ws = null, hp = 100, maxAmmo = 8, ammo = 8, reloading = false, myKills = 0, enemyKills = 0, lockedHsl = null, gameStarted = false;
     const video = document.getElementById('cam'), canvas = document.getElementById('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true }), weaponRig = document.getElementById('weapon-rig');
     const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    const CLOUD_URL = 'wss://' + 'https://onrender.com';
+    const CLOUD_URL = 'wss://ar-shooter-server-3ydc.onrender.com';
 
     function sendNet(obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
     function playSound(type) {
